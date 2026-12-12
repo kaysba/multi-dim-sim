@@ -35,6 +35,8 @@ export interface AppState {
   view: ViewKind;
   mode: ProjectionMode;
   viewDistance: number;
+  /** Minimum sûr de la distance de vue pour la dimension courante (minViewDistance). */
+  viewDistanceMin: number;
   playing: boolean;
   /** Dimension de la forme courante (0 tant qu'aucune forme n'est chargée). */
   dim: number;
@@ -54,6 +56,7 @@ export function createState(): AppState {
     view: 'projection',
     mode: 'perspective',
     viewDistance: VIEW_DISTANCE_DEFAULT,
+    viewDistanceMin: VIEW_DISTANCE_MIN,
     playing: true,
     dim: 0,
     planes: [],
@@ -74,14 +77,67 @@ export function presetSpeeds(planes: readonly Plane[]): Float64Array {
   return speeds;
 }
 
-/** Redimensionne l'état pour une nouvelle forme de dimension `dim`. */
+/**
+ * Redimensionne l'état pour une nouvelle forme de dimension `dim`.
+ * Si la dimension ne change pas (changement de forme à dimension égale), angles, vitesses
+ * et offsets sont conservés.
+ */
 export function configureState(state: AppState, dim: number, planes: readonly Plane[]): void {
+  const keep = dim === state.dim && planes.length === state.angles.length;
   state.dim = dim;
   state.planes = planes;
-  state.angles = new Float64Array(planes.length);
-  state.speeds = presetSpeeds(planes);
-  state.offsets = new Float64Array(Math.max(0, dim - 3));
+  if (!keep) {
+    state.angles = new Float64Array(planes.length);
+    state.speeds = presetSpeeds(planes);
+    state.offsets = new Float64Array(Math.max(0, dim - 3));
+  }
   invalidateAll(state);
+}
+
+/** Fixe le minimum de la distance de vue et relève la valeur courante si besoin. */
+export function setViewDistanceMin(state: AppState, min: number): void {
+  const safe = Number.isFinite(min) ? Math.max(VIEW_DISTANCE_MIN, min) : VIEW_DISTANCE_MIN;
+  state.viewDistanceMin = Math.min(safe, VIEW_DISTANCE_MAX - 0.5);
+  if (state.viewDistance < state.viewDistanceMin) {
+    state.viewDistance = state.viewDistanceMin;
+    state.dirty.projection = true;
+  }
+}
+
+/** « Recentrer » : tous les offsets de coupe à 0. */
+export function recenterOffsets(state: AppState): void {
+  state.offsets.fill(0);
+  state.dirty.slice = true;
+}
+
+/** « Tout arrêter » : toutes les vitesses à 0 (les angles restent en place). */
+export function stopAllSpeeds(state: AppState): void {
+  state.speeds.fill(0);
+}
+
+/**
+ * « Rotation aléatoire » : vitesses douces (6 à 18 °/s, entières, signe aléatoire) sur 2 à 4
+ * plans, dont au moins un plan vers W (XW, YW ou ZW). Les autres vitesses passent à 0.
+ */
+export function randomSpeeds(state: AppState, rand: () => number = Math.random): void {
+  const planes = state.planes;
+  const speeds = new Float64Array(planes.length);
+  const pick = (k: number): void => {
+    const magnitude = 6 + Math.floor(rand() * 13);
+    speeds[k] = (rand() < 0.5 ? -1 : 1) * magnitude * DEG;
+  };
+  const toW: number[] = [];
+  const others: number[] = [];
+  planes.forEach((p, k) => (p[1] === 3 && p[0] < 3 ? toW : others).push(k));
+  if (toW.length > 0) pick(toW[Math.floor(rand() * toW.length)]);
+  // Mélange partiel de Fisher-Yates sur les autres plans (privilégie la variété).
+  const extra = Math.min(others.length, 1 + Math.floor(rand() * 3));
+  for (let i = 0; i < extra; i++) {
+    const j = i + Math.floor(rand() * (others.length - i));
+    [others[i], others[j]] = [others[j], others[i]];
+    pick(others[i]);
+  }
+  state.speeds = speeds;
 }
 
 /** « Réinitialiser » : angles et offsets à zéro, vitesses du préréglage. */

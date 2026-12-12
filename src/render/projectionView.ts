@@ -1,6 +1,8 @@
 /**
  * Vue projection : fil de fer ND projeté en 3D (fourni par projectShape), coloré selon W.
  * Les buffers sont alloués une fois par forme et mis à jour en place à chaque projection.
+ * Hypersphère : son fil de fer est un ensemble de cercles échantillonnés (milliers d'arêtes) ;
+ * on n'affiche alors que les lignes (les « sommets » ne sont que des échantillons).
  */
 import * as THREE from 'three';
 import type { Projected, Shape } from '../math';
@@ -29,6 +31,7 @@ export class ProjectionView {
   private positionAttr: THREE.BufferAttribute | null = null;
   private colorAttr: THREE.BufferAttribute | null = null;
   private count = 0;
+  private showPoints = true;
   private readonly scratch = new THREE.Color();
 
   constructor() {
@@ -40,6 +43,10 @@ export class ProjectionView {
     this.clear();
     const wf = shape.wireframe;
     this.count = wf.vertexCount;
+    this.showPoints = shape.kind === 'polytope';
+    // Fil de fer dense (hypersphère, hypercube 7D/8D) : lignes plus légères, points plus petits.
+    this.lineMaterial.opacity = wf.edgeCount > 1500 ? 0.6 : wf.edgeCount > 400 ? 0.78 : 0.92;
+    this.pointMaterial.size = wf.vertexCount > 120 ? 0.045 : 0.07;
 
     const positions = new Float32Array(wf.vertexCount * 3);
     const colors = new Float32Array(wf.vertexCount * 3);
@@ -49,6 +56,7 @@ export class ProjectionView {
     const lineGeometry = new THREE.BufferGeometry();
     lineGeometry.setAttribute('position', positionAttr);
     lineGeometry.setAttribute('color', colorAttr);
+    // Copie des indices (le fil de fer appartient à la forme) ; Uint32 : pas de limite à 65 535 sommets.
     lineGeometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(wf.edges.subarray(0, wf.edgeCount * 2)), 1));
 
     const pointGeometry = new THREE.BufferGeometry();
@@ -90,7 +98,7 @@ export class ProjectionView {
     this.positionAttr.needsUpdate = true;
     this.colorAttr.needsUpdate = true;
     this.lines.visible = true;
-    this.points.visible = true;
+    this.points.visible = this.showPoints;
   }
 
   /** Retire et libère les objets de la forme courante. */

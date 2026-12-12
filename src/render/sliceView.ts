@@ -2,7 +2,9 @@
  * Vue coupe : affiche le Slice3D fourni par sliceShape (aucun calcul de coupe ici).
  * - 'polytope' : faces triangulées en éventail (semi-transparentes) + arêtes + sommets ;
  *   les cas dégénérés (polygone plat, segment, point) passent par le même chemin.
- * - 'sphere'   : sphère unité réutilisée, translatée et mise à l'échelle.
+ * - 'sphere'   : sphère unité réutilisée (semi-transparente + cercles de latitude et méridiens),
+ *                translatée et mise à l'échelle ; rayon (quasi) nul → un point, comme le point
+ *                d'un polytope tangent.
  * - 'empty'    : rien.
  * Un fantôme du cube [−1, 1]³ sert de repère.
  */
@@ -15,6 +17,48 @@ export type SliceOutcome = Slice3D['kind'];
 const INITIAL_VERTICES = 64;
 const INITIAL_TRI_INDICES = 384;
 const INITIAL_EDGE_INDICES = 192;
+
+/** En dessous de ce rayon, la sphère de coupe est aussi marquée d'un point (sinon invisible). */
+const SPHERE_POINT_RADIUS = 0.02;
+const LATITUDES_DEG = [-60, -30, 0, 30, 60];
+const MERIDIANS = 6;
+const CIRCLE_SEGMENTS = 64;
+
+/** Cercles de latitude et méridiens de la sphère unité (segments de droite indépendants). */
+function sphereGuidesGeometry(): THREE.BufferGeometry {
+  const pts: number[] = [];
+  const push = (a: THREE.Vector3, b: THREE.Vector3): void => {
+    pts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  };
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  for (const latDeg of LATITUDES_DEG) {
+    const lat = (latDeg * Math.PI) / 180;
+    const r = Math.cos(lat);
+    const y = Math.sin(lat);
+    for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
+      const t0 = (i / CIRCLE_SEGMENTS) * Math.PI * 2;
+      const t1 = ((i + 1) / CIRCLE_SEGMENTS) * Math.PI * 2;
+      push(a.set(r * Math.cos(t0), y, r * Math.sin(t0)), b.set(r * Math.cos(t1), y, r * Math.sin(t1)));
+    }
+  }
+  for (let m = 0; m < MERIDIANS; m++) {
+    const phi = (m / MERIDIANS) * Math.PI;
+    const c = Math.cos(phi);
+    const s = Math.sin(phi);
+    for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
+      const t0 = (i / CIRCLE_SEGMENTS) * Math.PI * 2;
+      const t1 = ((i + 1) / CIRCLE_SEGMENTS) * Math.PI * 2;
+      push(
+        a.set(Math.cos(t0) * c, Math.sin(t0), Math.cos(t0) * s),
+        b.set(Math.cos(t1) * c, Math.sin(t1), Math.cos(t1) * s),
+      );
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return geometry;
+}
 
 export class SliceView {
   readonly group = new THREE.Group();
@@ -44,6 +88,15 @@ export class SliceView {
   });
   private readonly sphereGeometry = new THREE.SphereGeometry(1, 48, 32);
   private readonly sphere = new THREE.Mesh(this.sphereGeometry, this.sphereMaterial);
+  private readonly guidesGeometry = sphereGuidesGeometry();
+  private readonly guidesMaterial = new THREE.LineBasicMaterial({
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+  });
+  /** Point unique pour une sphère de coupe de rayon (quasi) nul. */
+  private readonly sphereDotGeometry = new THREE.BufferGeometry();
+  private readonly sphereDot: THREE.Points;
 
   private readonly ghostGeometry: THREE.EdgesGeometry;
   private readonly ghostMaterial = new THREE.LineBasicMaterial({
@@ -90,8 +143,16 @@ export class SliceView {
     this.mesh.renderOrder = 1;
     this.sphere.visible = false;
     this.sphere.renderOrder = 1;
+    const guides = new THREE.LineSegments(this.guidesGeometry, this.guidesMaterial);
+    guides.renderOrder = 2;
+    this.sphere.add(guides); // suit la translation et l'échelle de la sphère
 
-    this.group.add(ghost, this.mesh, this.edges, this.points, this.sphere);
+    this.sphereDotGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+    this.sphereDot = new THREE.Points(this.sphereDotGeometry, this.pointMaterial);
+    this.sphereDot.frustumCulled = false;
+    this.sphereDot.visible = false;
+
+    this.group.add(ghost, this.mesh, this.edges, this.points, this.sphere, this.sphereDot);
     this.setTint(0);
   }
 
@@ -102,6 +163,7 @@ export class SliceView {
     this.sphereMaterial.color.copy(c);
     this.pointMaterial.color.copy(c).lerp(this.white, 0.5);
     this.edgeMaterial.color.copy(c).lerp(this.white, 0.45);
+    this.guidesMaterial.color.copy(c).lerp(this.white, 0.55);
   }
 
   /** Affiche une coupe ; renvoie son type. */
@@ -110,15 +172,22 @@ export class SliceView {
       case 'empty':
         this.hideAll();
         break;
-      case 'sphere':
+      case 'sphere': {
         this.hidePolytope();
-        this.sphere.position.set(slice.center[0], slice.center[1], slice.center[2]);
+        const [cx, cy, cz] = slice.center;
+        const r = Number.isFinite(slice.radius) ? Math.max(slice.radius, 0) : 0;
+        this.sphere.position.set(cx, cy, cz);
         // Rayon nul : on garde une échelle minuscule non nulle (matrice inversible).
-        this.sphere.scale.setScalar(Math.max(slice.radius, 1e-6));
-        this.sphere.visible = slice.radius > 0;
+        this.sphere.scale.setScalar(Math.max(r, 1e-6));
+        this.sphere.visible = r > 0;
+        // Coupe tangente (rayon 0) ou presque : un point, comme pour un polytope.
+        this.sphereDot.position.set(cx, cy, cz);
+        this.sphereDot.visible = r < SPHERE_POINT_RADIUS;
         break;
+      }
       case 'polytope':
         this.sphere.visible = false;
+        this.sphereDot.visible = false;
         this.showPolytope(slice);
         break;
     }
@@ -129,6 +198,7 @@ export class SliceView {
   hideAll(): void {
     this.hidePolytope();
     this.sphere.visible = false;
+    this.sphereDot.visible = false;
   }
 
   private hidePolytope(): void {
@@ -227,6 +297,9 @@ export class SliceView {
     this.edgeGeometry.dispose();
     this.pointGeometry.dispose();
     this.sphereGeometry.dispose();
+    this.guidesGeometry.dispose();
+    this.guidesMaterial.dispose();
+    this.sphereDotGeometry.dispose();
     this.ghostGeometry.dispose();
     this.fillMaterial.dispose();
     this.edgeMaterial.dispose();
