@@ -45,3 +45,6 @@ export { shapeCatalog, createShape, supportsDim } from './shapes/catalog';
 // Projection et coupe
 export { projectShape } from './project';
 export { sliceShape } from './slice';
+
+// Aides pour l'interface (phase 2)
+export { minViewDistance, axisExtent } from './view';
