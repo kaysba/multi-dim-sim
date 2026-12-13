@@ -11,6 +11,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Background } from './background';
 import { PALETTE, sharedUniforms } from './materials';
+import { MultiPass, type PassView } from './multiPass';
 
 /** Zones du canvas recouvertes par l'interface (px CSS) : la forme est centrée dans le reste. */
 export interface Insets {
@@ -18,6 +19,16 @@ export interface Insets {
   right: number;
   top: number;
   bottom: number;
+}
+
+/** Une zone de l'écran avec sa propre scène : elle suit le rectangle de son élément HTML. */
+export interface Pane {
+  readonly element: HTMLElement;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls | null;
+  /** Largeur et hauteur (unités monde) à toujours voir dans la zone. */
+  fit: readonly [number, number];
 }
 
 export interface BloomControl {
@@ -36,6 +47,10 @@ export interface SceneContext {
   readonly bloom: BloomControl;
   /** Centre la forme dans la zone libre (hors panneaux). */
   setInsets(insets: Insets): void;
+  /** Remplace la scène principale par plusieurs zones ; null pour y revenir. */
+  setPanes(panes: readonly Pane[] | null): void;
+  /** À appeler quand les zones ont bougé, ou après un changement de `fit`. */
+  layoutPanes(): void;
   /** Lance la boucle ; onFrame reçoit dt (s, borné à MAX_DT) avant chaque rendu. */
   start(onFrame: (dt: number) => void): void;
   dispose(): void;
@@ -57,6 +72,31 @@ const FPS_BAD_WINDOWS = 2;
 /** Taille (unités monde) à toujours voir dans la plus petite dimension de la zone libre. */
 const FIT_EXTENT = 3.7;
 const NOMINAL_DISTANCE = 6.5;
+
+/** Crée une zone : caméra placée en `eye`, orbite à la souris ou au doigt si `orbit`. */
+export function createPane(
+  element: HTMLElement,
+  world: { scene: THREE.Scene; eye: THREE.Vector3; target: THREE.Vector3 },
+  fit: readonly [number, number],
+  orbit: boolean,
+): Pane {
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+  camera.position.copy(world.eye);
+  camera.lookAt(world.target);
+  camera.userData.distance = world.eye.distanceTo(world.target);
+  let controls: OrbitControls | null = null;
+  if (orbit) {
+    controls = new OrbitControls(camera, element);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.minDistance = 2;
+    controls.maxDistance = 20;
+    controls.target.copy(world.target);
+    controls.update();
+  }
+  return { element, scene: world.scene, camera, controls, fit };
+}
 
 export function createScene(container: HTMLElement): SceneContext {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -107,9 +147,69 @@ export function createScene(container: HTMLElement): SceneContext {
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(size.clone(), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD);
   const outputPass = new OutputPass();
+  const backdropScene = new THREE.Scene();
+  const backdrop = new Background();
+  backdropScene.add(backdrop.mesh);
+  const multiPass = new MultiPass(backdropScene);
+  multiPass.enabled = false;
   composer.addPass(renderPass);
+  composer.addPass(multiPass);
   composer.addPass(bloomPass);
   composer.addPass(outputPass);
+
+  // ---- Zones multiples -------------------------------------------------------------------
+  let mainPxPerUnit = 800;
+  let panes: readonly Pane[] | null = null;
+  let passViews: PassView[] = [];
+  const paneBackgrounds = new Map<THREE.Scene, Background>();
+
+  const layoutPanes = (): void => {
+    if (!panes) return;
+    const box = container.getBoundingClientRect();
+    const w = Math.max(1, box.width);
+    const h = Math.max(1, box.height);
+    const pr = renderer.getPixelRatio();
+    backdrop.setLayout(0.42, 0.55, w, h);
+    passViews = panes.map((pane) => {
+      const r = pane.element.getBoundingClientRect();
+      const x = Math.round((r.left - box.left) * pr);
+      const y = Math.round((box.bottom - r.bottom) * pr);
+      const pw = Math.max(0, Math.round(r.width * pr));
+      const ph = Math.max(0, Math.round(r.height * pr));
+      const { camera: cam, controls: orbit } = pane;
+      if (pw > 0 && ph > 0) {
+        // Champ calculé pour la distance d'origine : le zoom de l'utilisateur est conservé.
+        const dist = cam.userData.distance as number;
+        const half = Math.max(pane.fit[1], (pane.fit[0] * ph) / pw) / (2 * dist);
+        cam.fov = THREE.MathUtils.clamp(2 * Math.atan(half) * THREE.MathUtils.RAD2DEG, 10, 110);
+        cam.aspect = pw / ph;
+        cam.updateProjectionMatrix();
+      }
+      let bg = paneBackgrounds.get(pane.scene);
+      if (!bg) {
+        bg = new Background();
+        pane.scene.add(bg.mesh);
+        paneBackgrounds.set(pane.scene, bg);
+      }
+      bg.setLayout(0.42, 0.55, w, h);
+      bg.setRect(x / (w * pr), y / (h * pr), pw / (w * pr), ph / (h * pr));
+      return {
+        scene: pane.scene,
+        camera: cam,
+        rect: new THREE.Vector4(x, y, pw, ph),
+        pxPerUnit: ph / (2 * Math.tan((cam.fov * THREE.MathUtils.DEG2RAD) / 2)),
+        focus: cam.position.distanceTo(orbit ? orbit.target : new THREE.Vector3()),
+      };
+    });
+    multiPass.views = passViews;
+  };
+
+  const setPanes = (next: readonly Pane[] | null): void => {
+    panes = next;
+    renderPass.enabled = !next;
+    multiPass.enabled = !!next;
+    layoutPanes();
+  };
 
   const insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
 
@@ -138,6 +238,8 @@ export function createScene(container: HTMLElement): SceneContext {
 
     sharedUniforms.uPxPerUnit.value = (h * pr) / (2 * Math.tan((fov * THREE.MathUtils.DEG2RAD) / 2));
     background.setLayout(cx / w, 1 - cy / h, w, h);
+    mainPxPerUnit = sharedUniforms.uPxPerUnit.value;
+    layoutPanes();
   };
   const observer = new ResizeObserver(layout);
   observer.observe(container);
@@ -214,8 +316,17 @@ export function createScene(container: HTMLElement): SceneContext {
         // Ne jamais tuer la boucle de rendu.
         console.error(err);
       }
-      controls.update();
-      sharedUniforms.uFocus.value = camera.position.distanceTo(controls.target);
+      if (panes) {
+        panes.forEach((pane, i) => {
+          if (!pane.controls) return;
+          pane.controls.update();
+          if (passViews[i]) passViews[i].focus = pane.camera.position.distanceTo(pane.controls.target);
+        });
+      } else {
+        controls.update();
+        sharedUniforms.uPxPerUnit.value = mainPxPerUnit;
+        sharedUniforms.uFocus.value = camera.position.distanceTo(controls.target);
+      }
       composer.render(dt);
     };
     raf = requestAnimationFrame(frame);
@@ -241,6 +352,8 @@ export function createScene(container: HTMLElement): SceneContext {
     axesGeometry.dispose();
     axesMaterial.dispose();
     background.dispose();
+    backdrop.dispose();
+    for (const bg of paneBackgrounds.values()) bg.dispose();
     bloomPass.dispose();
     outputPass.dispose();
     renderPass.dispose();
@@ -250,5 +363,5 @@ export function createScene(container: HTMLElement): SceneContext {
     renderer.domElement.remove();
   };
 
-  return { renderer, scene, camera, controls, bloom, setInsets, start, dispose };
+  return { renderer, scene, camera, controls, bloom, setInsets, setPanes, layoutPanes, start, dispose };
 }

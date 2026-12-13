@@ -51,5 +51,8 @@ export { shapeCatalog, createShape, supportsDim } from './shapes/catalog';
 export { projectShape } from './project';
 export { sliceShape } from './slice';
 
+// Analogie 3D → 2D
+export { ANALOG_KINDS, createAnalogPair, linkedAngles, scaleShape, solidShape, type AnalogPair } from './analogy';
+
 // Aides pour l'interface (phase 2)
 export { minViewDistance, axisExtent } from './view';

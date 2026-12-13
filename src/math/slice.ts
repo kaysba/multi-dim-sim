@@ -16,12 +16,16 @@
  *
  * Hypersphère de rayon R : sphère de rayon √(R² − Σw²) centrée en (0, 0, 0), vide si Σw² > R² + EPS.
  *
+ * Solide 3D (n = 3) coupé par le plan Z = z : même algorithme, avec deux demi-espaces de plus
+ * (Z ≤ z et Z ≥ z). Le résultat est un polygone plat (ou segment, point) ramené dans le plan
+ * z = 0 ; une sphère donne un disque.
+ *
  * Aucune sortie ne contient NaN ni ±Infinity : les entrées sont validées (finies) et toutes
  * les comparaisons sont écrites pour rejeter NaN.
  */
 import { DET_EPS, EPS } from './constants';
 import { assertRotation } from './linalg';
-import type { HalfSpaces, Shape, Slice3D, SliceParams } from './types';
+import { targetDim, type HalfSpaces, type Matrix, type Shape, type Slice3D, type SliceParams } from './types';
 
 type PolytopeSlice = Extract<Slice3D, { kind: 'polytope' }>;
 
@@ -38,13 +42,13 @@ const FLAT_TOL = 4 * EPS;
  * Hypersphère de rayon R : sphère de rayon √(R² − Σ offsets²), 'empty' si Σ offsets² > R².
  *
  * Lève une RangeError si rotation n'est pas n×n à coefficients finis ou si offsets n'a pas
- * exactement n − 3 valeurs finies.
+ * exactement n − targetDim(n) valeurs finies.
  */
 export function sliceShape(shape: Shape, params: SliceParams): Slice3D {
   const n = shape.dim;
   const { rotation, offsets } = params;
   assertRotation(rotation, n, 'sliceShape');
-  const extra = n - 3;
+  const extra = n - targetDim(n);
   if (offsets.length !== extra) {
     throw new RangeError(`sliceShape : ${extra} décalage(s) attendu(s) en dimension ${n}, reçu ${offsets.length}`);
   }
@@ -53,8 +57,30 @@ export function sliceShape(shape: Shape, params: SliceParams): Slice3D {
       throw new RangeError(`sliceShape : décalage ${k} non fini (${offsets[k]})`);
     }
   }
-  if (shape.kind === 'sphere') return sliceSphere(shape.radius, offsets, extra);
+  if (shape.kind === 'sphere') {
+    const ball = sliceSphere(shape.radius, offsets, extra);
+    return n === 3 && ball.kind === 'sphere' ? { ...ball, kind: 'disc' } : ball;
+  }
+  if (n === 3) return sliceSolidByPlane(shape.halfSpaces, rotation, offsets[0]);
   return slicePolytope(shape.halfSpaces, rotation.data, offsets);
+}
+
+/** Coupe d'un solide 3D par le plan { x_2 = z } du repère vue, en coordonnées (x, y, 0). */
+function sliceSolidByPlane(hs: HalfSpaces, rotation: Matrix, z: number): Slice3D {
+  // Normale du plan dans le repère objet : troisième ligne de R.
+  const [a, b, c] = rotation.data.subarray(6, 9);
+  const cut = slicePolytope(
+    {
+      dim: 3,
+      count: hs.count + 2,
+      normals: Float64Array.of(...hs.normals, a, b, c, -a, -b, -c),
+      offsets: Float64Array.of(...hs.offsets, z, -z),
+    },
+    rotation.data,
+    [],
+  );
+  if (cut.kind === 'polytope') for (let i = 2; i < cut.vertices.length; i += 3) cut.vertices[i] = 0;
+  return cut;
 }
 
 // ---------------------------------------------------------------------------
@@ -82,7 +108,8 @@ interface Planes3D {
   readonly c: Float64Array;
 }
 
-function slicePolytope(hs: HalfSpaces, R: Float64Array, w: ArrayLike<number>): Slice3D {
+/** Polytope quelconque ; pour un solide 3D sans décalage, rend le solide entier avec ses faces. */
+export function slicePolytope(hs: HalfSpaces, R: Float64Array, w: ArrayLike<number>): Slice3D {
   const planes = slicePlanes(hs, R, w);
   if (planes === null) return EMPTY;
   const pts = sliceVertices(planes);

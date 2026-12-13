@@ -2,7 +2,7 @@
  * Aides géométriques pour l'interface (bornes de sliders) — contrat phase 2.
  */
 import { assertRotation } from './linalg';
-import { MAX_DIM, MIN_DIM, type Matrix, type Shape } from './types';
+import { MAX_DIM, MIN_DIM, targetDim, type Matrix, type Shape } from './types';
 
 /**
  * Distance effective minimale de la perspective (voir minViewDistance) : D = d / √(n−3) ≥ 1.5,
@@ -29,13 +29,15 @@ export const MIN_EFFECTIVE_VIEW_DISTANCE = 1.5;
  * - position 3D de norme ≤ D / √(D² − 1) = 3/√5 ≈ 1.342 (bornes atteintes).
  * L'aspect de la perspective à la distance minimale est donc le même dans toutes les dimensions.
  *
+ * En 3D (projection vers le plan), un seul axe est projeté comme en 4D : 1.5 aussi.
+ *
  * Lève une RangeError si n n'est pas un entier de [MIN_DIM, MAX_DIM].
  */
 export function minViewDistance(n: number): number {
   if (!Number.isInteger(n) || n < MIN_DIM || n > MAX_DIM) {
     throw new RangeError(`minViewDistance : dimension ${n} hors de [${MIN_DIM}, ${MAX_DIM}]`);
   }
-  return MIN_EFFECTIVE_VIEW_DISTANCE * Math.sqrt(n - 3);
+  return MIN_EFFECTIVE_VIEW_DISTANCE * Math.sqrt(n - targetDim(n));
 }
 
 /**

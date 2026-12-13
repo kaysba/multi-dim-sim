@@ -10,6 +10,9 @@ import * as THREE from 'three';
 import { GLSL_DEPTH_CUE, GLSL_W_RAMP, additiveDefaults, sharedUniforms } from './materials';
 
 const VERTEX = /* glsl */ `
+uniform float uW;
+uniform float uByZ;
+varying float vW;
 varying vec3 vView;
 varying vec3 vWorld;
 #ifdef SMOOTH
@@ -18,6 +21,7 @@ varying vec3 vNormal;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vView = mv.xyz;
+  vW = uW + uByZ * position.z;
   vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
 #ifdef SMOOTH
   vNormal = normalMatrix * normal;
@@ -27,9 +31,10 @@ void main() {
 `;
 
 const FRAGMENT = /* glsl */ `
-uniform float uW;
+varying float vW;
 uniform float uTime;
 uniform float uIntensity;
+uniform float uBody;
 varying vec3 vView;
 varying vec3 vWorld;
 #ifdef SMOOTH
@@ -66,7 +71,7 @@ void main() {
   // Fresnel (Schlick) : le film réfléchit surtout en incidence rasante.
   float fres = 0.06 + 0.94 * pow(1.0 - ndv, 3.5);
 
-  vec3 w = wRamp(uW);
+  vec3 w = wRamp(vW);
   // Réflexion colorée par W ; l'interférence module la luminance et décale légèrement la teinte.
   vec3 refl = w * (0.45 + 1.1 * luma) + (film - luma) * 0.32 * mix(w, vec3(1.0), 0.35);
   refl = max(refl, vec3(0.0));
@@ -77,7 +82,7 @@ void main() {
   float s2 = pow(max(dot(R, normalize(vec3(0.6, -0.3, 0.5))), 0.0), 24.0);
   vec3 spec = mix(vec3(1.0, 0.95, 0.88), w, 0.25) * (s1 * 0.9 + s2 * 0.35);
 
-  float body = 0.07;                        // intérieur translucide
+  float body = uBody;                       // intérieur translucide
   float sideTint = front ? 1.0 : 0.78;      // face arrière un peu plus sombre
   vec3 col = (w * body + refl * (0.12 + 1.15 * fres) * sideTint + spec * (0.4 + fres)) * uIntensity;
   col *= depthCue(vView.z);
@@ -88,6 +93,10 @@ void main() {
 export interface FilmOptions {
   smooth: boolean;
   intensity?: number;
+  /** Part de couleur unie (W) ; plus forte pour une coupe plate, vue de face. */
+  body?: number;
+  /** Couleur selon la coordonnée z locale (solide 3D) au lieu d'une teinte uniforme. */
+  byHeight?: boolean;
 }
 
 /** Crée un matériau de film. `smooth` : normales du maillage (sphère) ; sinon facettes (dérivées). */
@@ -100,6 +109,8 @@ export function createFilmMaterial(options: FilmOptions): THREE.ShaderMaterial {
       uTime: sharedUniforms.uTime,
       uFocus: sharedUniforms.uFocus,
       uW: { value: 0 },
+      uByZ: { value: options.byHeight ? 1 : 0 },
+      uBody: { value: options.body ?? 0.07 },
       uIntensity: { value: options.intensity ?? 0.68 },
     },
     vertexShader: VERTEX,

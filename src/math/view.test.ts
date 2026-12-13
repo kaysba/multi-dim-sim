@@ -82,8 +82,8 @@ describe('minViewDistance', () => {
     }
   });
 
-  it('refuse une dimension hors de [4, 8] ou non entière (RangeError)', () => {
-    for (const n of [3, 9, 0, -4, 4.5, Number.NaN, Infinity]) {
+  it('refuse une dimension hors de [3, 8] ou non entière (RangeError)', () => {
+    for (const n of [2, 9, 0, -4, 4.5, Number.NaN, Infinity]) {
       expect(() => minViewDistance(n), String(n)).toThrow(RangeError);
     }
   });

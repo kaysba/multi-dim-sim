@@ -39,12 +39,18 @@ describe('contrat public de src/math/index.ts', () => {
   it('exporte les fonctions du contrat, MIN_DIM / MAX_DIM et EPS', () => {
     expect(Object.keys(api).sort()).toEqual(
       [
+        'ANALOG_KINDS',
         'EPS',
         'MAX_DIM',
         'MIN_DIM',
         'axisExtent',
         'axisLabel',
+        'createAnalogPair',
         'createShape',
+        'linkedAngles',
+        'scaleShape',
+        'solidShape',
+        'targetDim',
         'identity',
         'minViewDistance',
         'multiply',
@@ -60,7 +66,7 @@ describe('contrat public de src/math/index.ts', () => {
         'transpose',
       ].sort(),
     );
-    expect(api.MIN_DIM).toBe(4);
+    expect(api.MIN_DIM).toBe(3);
     expect(api.MAX_DIM).toBe(8);
     expect(api.EPS).toBeGreaterThan(0);
     expect(api.EPS).toBeLessThan(1e-6);

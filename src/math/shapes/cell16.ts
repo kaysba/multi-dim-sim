@@ -1,5 +1,6 @@
 /**
  * 16-cell (hexadécachore, polytope croisé 4D), centré à l'origine, circonrayon 1.
+ * Avec n = 3, la même construction donne l'octaèdre (6 sommets, 12 arêtes, 8 faces, inrayon 1/√3).
  *
  * - Sommets : ±e_i (i = 0 … 3), dans l'ordre +e_0, −e_0, +e_1, −e_1, … (sommet 2i = +e_i, 2i+1 = −e_i).
  * - Arêtes : toutes les paires sauf les 4 paires antipodales {+e_i, −e_i} : 28 − 4 = 24 arêtes,
@@ -13,9 +14,8 @@
 import type { PolytopeShape } from '../types';
 import { makePolytope } from './polytope';
 
-const N = 4;
-
-export function createCell16(): PolytopeShape {
+export function createCell16(N = 4): PolytopeShape {
+  const s = 1 / Math.sqrt(N); // coordonnées des normales unitaires, et inrayon
   const vertexCount = 2 * N;
   const vertices = new Float64Array(vertexCount * N);
   for (let i = 0; i < N; i++) {
@@ -33,14 +33,14 @@ export function createCell16(): PolytopeShape {
   const count = 1 << N;
   const normals = new Float64Array(count * N);
   for (let m = 0; m < count; m++) {
-    for (let k = 0; k < N; k++) normals[m * N + k] = (m >> k) & 1 ? 0.5 : -0.5;
+    for (let k = 0; k < N; k++) normals[m * N + k] = (m >> k) & 1 ? s : -s;
   }
-  const offsets = new Float64Array(count).fill(0.5);
+  const offsets = new Float64Array(count).fill(s);
 
   return makePolytope({
     kind: 'cell16',
     dim: N,
-    name: '16-cell',
+    name: N === 3 ? 'Octaèdre' : '16-cell',
     vertices,
     edges: Uint32Array.from(edgeList),
     normals,

@@ -18,6 +18,9 @@ interface CatalogEntry {
   readonly build: (dim: number) => Shape;
 }
 
+/** Formes constructibles en 3D pour l'analogie ; hors du catalogue, réservé aux dimensions ≥ 4. */
+const SOLID_KINDS: readonly ShapeKind[] = ['hypercube', 'simplex', 'hypersphere', 'cell16'];
+
 const ALL_DIMS: readonly number[] = [4, 5, 6, 7, 8];
 
 /** Formes disponibles, dans l'ordre d'affichage du sélecteur. */
@@ -38,10 +41,10 @@ export function shapeCatalog(): readonly ShapeInfo[] {
   return ENTRIES.map((e) => ({ kind: e.kind, label: e.label, dims: [...e.dims] }));
 }
 
-/** Raccourci : true si `dim` est supportée pour `kind` (cohérent avec shapeCatalog()). */
+/** true si `dim` est supportée pour `kind` : dimensions du catalogue, plus 3 pour les solides. */
 export function supportsDim(kind: ShapeKind, dim: number): boolean {
   const entry = entryOf(kind);
-  return entry !== undefined && entry.dims.includes(dim);
+  return entry !== undefined && (entry.dims.includes(dim) || (dim === 3 && SOLID_KINDS.includes(kind)));
 }
 
 /**
@@ -54,7 +57,7 @@ export function createShape(spec: ShapeSpec): Shape {
   if (entry === undefined) {
     throw new Error(`createShape : type de forme inconnu « ${String(kind)} »`);
   }
-  if (!entry.dims.includes(dim)) {
+  if (!supportsDim(kind, dim)) {
     throw new RangeError(
       `createShape : dimension ${dim} non supportée pour « ${entry.label} » (dimensions possibles : ${entry.dims.join(', ')})`,
     );

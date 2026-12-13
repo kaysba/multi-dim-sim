@@ -2,7 +2,7 @@
  * État de l'application (vue, angles, vitesses, offsets de coupe, projection, lecture).
  * Aucune géométrie ici : uniquement des nombres réglés par l'interface et l'animation.
  */
-import type { Plane, ProjectionMode } from '../math';
+import { targetDim, type Plane, type ProjectionMode } from '../math';
 
 export type ViewKind = 'projection' | 'slice';
 
@@ -59,7 +59,7 @@ export interface AppState {
   angles: Float64Array;
   /** Une vitesse par plan, en rad/s. */
   speeds: Float64Array;
-  /** Position de l'espace de coupe sur les axes 3..dim-1 (longueur dim − 3). */
+  /** Position de l'espace de coupe sur les axes 3..dim-1, ou sur Z en 3D. */
   offsets: Float64Array;
   dirty: DirtyFlags;
 }
@@ -84,8 +84,10 @@ export function createState(): AppState {
 /** Vitesses du préréglage pour une liste de plans (rad/s). */
 export function presetSpeeds(planes: readonly Plane[]): Float64Array {
   const speeds = new Float64Array(planes.length);
+  // En 3D (trois plans), les mêmes vitesses une dimension plus bas : XZ et YZ.
+  const shift = planes.length === 3 ? 1 : 0;
   planes.forEach((p, k) => {
-    const preset = PRESET_SPEEDS_DEG.find((s) => s.plane[0] === p[0] && s.plane[1] === p[1]);
+    const preset = PRESET_SPEEDS_DEG.find((s) => s.plane[0] === p[0] && s.plane[1] === p[1] + shift);
     if (preset) speeds[k] = preset.speed * DEG;
   });
   return speeds;
@@ -103,7 +105,7 @@ export function configureState(state: AppState, dim: number, planes: readonly Pl
   if (!keep) {
     state.angles = new Float64Array(planes.length);
     state.speeds = presetSpeeds(planes);
-    state.offsets = new Float64Array(Math.max(0, dim - 3));
+    state.offsets = new Float64Array(Math.max(0, dim - targetDim(dim)));
   }
   invalidateAll(state);
 }

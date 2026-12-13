@@ -181,7 +181,9 @@ describe('supportsDim', () => {
     for (const kind of ALL_KINDS) {
       for (let dim = 0; dim <= 10; dim++) {
         const info = catalog.find((i) => i.kind === kind);
-        expect(supportsDim(kind, dim)).toBe(info !== undefined && info.dims.includes(dim));
+        expect(supportsDim(kind, dim)).toBe(
+          (info !== undefined && info.dims.includes(dim)) || (dim === 3 && kind !== 'cell24'),
+        );
       }
     }
     expect(supportsDim('hypercube', 4.5)).toBe(false);
@@ -193,15 +195,15 @@ describe('supportsDim', () => {
 
 describe('createShape (erreurs)', () => {
   it('refuse une dimension non supportée (RangeError, message clair)', () => {
-    expect(() => createShape({ kind: 'hypercube', dim: 3 })).toThrow(RangeError);
+    expect(() => createShape({ kind: 'hypercube', dim: 2 })).toThrow(RangeError);
     expect(() => createShape({ kind: 'hypercube', dim: 9 })).toThrow(/dimension 9 non supportée/);
     expect(() => createShape({ kind: 'hypercube', dim: 4.5 })).toThrow(RangeError);
-    expect(() => createShape({ kind: 'simplex', dim: 3 })).toThrow(/dimension 3 non supportée pour « Simplexe »/);
+    expect(() => createShape({ kind: 'simplex', dim: 2 })).toThrow(/dimension 2 non supportée pour « Simplexe »/);
     expect(() => createShape({ kind: 'hypersphere', dim: 9 })).toThrow(RangeError);
   });
 
-  it.each(['cell16', 'cell24'] as const)('« %s » n’existe qu’en 4D', (kind) => {
-    for (const dim of [3, 5, 6, 7, 8]) {
+  it.each(['cell16', 'cell24'] as const)('« %s » n’existe pas au-delà de la 4D', (kind) => {
+    for (const dim of [2, 5, 6, 7, 8]) {
       expect(() => createShape({ kind, dim })).toThrow(RangeError);
     }
     expect(() => createShape({ kind, dim: 5 })).toThrow(/dimension 5 non supportée .*dimensions possibles : 4\)/);

@@ -18,6 +18,7 @@ uniform vec3 uDeep;
 uniform vec3 uLight;
 uniform vec2 uCenter;
 uniform vec2 uRes;
+uniform vec4 uRect;
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -27,7 +28,7 @@ float hash(vec2 p) {
 }
 
 void main() {
-  vec2 d = (vUv - uCenter) * vec2(uRes.x / uRes.y, 1.0);
+  vec2 d = (uRect.xy + vUv * uRect.zw - uCenter) * vec2(uRes.x / uRes.y, 1.0);
   float t = smoothstep(0.0, 1.05, length(d));
   vec3 col = mix(uLight, uDeep, t);
   // Tramage triangulaire d'amplitude ±1 niveau 8 bits, appliqué en sRGB approché.
@@ -52,6 +53,7 @@ export class Background {
         uDeep: { value: new THREE.Color(PALETTE.bgDeep) },
         uLight: { value: new THREE.Color(PALETTE.bgLight) },
         uCenter: { value: new THREE.Vector2(0.5, 0.5) },
+        uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
         uRes: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: VERTEX,
@@ -67,6 +69,11 @@ export class Background {
     const u = this.material.uniforms;
     (u.uCenter.value as THREE.Vector2).set(centerX, centerY);
     (u.uRes.value as THREE.Vector2).set(width, height);
+  }
+
+  /** Part de l'écran couverte (fractions, origine en bas à gauche) : le dégradé reste continu. */
+  setRect(x: number, y: number, width: number, height: number): void {
+    (this.material.uniforms.uRect.value as THREE.Vector4).set(x, y, width, height);
   }
 
   dispose(): void {

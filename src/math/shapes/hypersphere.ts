@@ -68,11 +68,12 @@ export interface SphereCircle {
 }
 
 export function hypersphereName(n: number): string {
-  return `Hypersphère ${n}D`;
+  return n === 3 ? 'Sphère' : `Hypersphère ${n}D`;
 }
 
 /** Nombre de parallèles par pôle en dimension n (3 en 4D et 5D, 2 en 6D, 1 en 7D et 8D). */
 export function parallelsPerPole(n: number): number {
+  if (n === 3) return 1; // un seul plan de coordonnées est orthogonal à l'axe du pôle
   const great = (n * (n - 1)) / 2;
   for (let m = 3; m >= 1; m--) {
     if ((great + 2 * n * m) * SPHERE_SEGMENTS <= SPHERE_VERTEX_BUDGET) return m;

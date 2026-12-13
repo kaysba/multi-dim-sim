@@ -17,6 +17,8 @@ export interface Dock {
   readonly element: HTMLElement;
   readonly control: RangeControl;
   setVisible(visible: boolean): void;
+  /** Nom de l'axe et des deux extrémités (onglet Analogie). */
+  setAxis(label: string, low: string, high: string): void;
   /** Valeur affichée (et teinte du curseur). */
   set(value: number, announce?: boolean): void;
   setExtent(extent: Extent): void;
@@ -24,7 +26,7 @@ export interface Dock {
   setMessage(text: string | null): void;
 }
 
-export function createDock(callbacks: DockCallbacks): Dock {
+export function createDock(callbacks: DockCallbacks, extra?: HTMLElement): Dock {
   const scratch = new THREE.Color();
   const root = h('div', 'dock');
   root.hidden = true;
@@ -58,13 +60,16 @@ export function createDock(callbacks: DockCallbacks): Dock {
   const message = h('p', 'dock-msg', { role: 'status' });
   message.hidden = true;
 
+  const low = h('span', 'end-kata', undefined, ['kata −W']);
+  const high = h('span', 'end-ana', undefined, ['+W ana']);
+
   root.append(
-    h('div', 'dock-head', undefined, [control.label, control.output, recenter]),
+    h('div', 'dock-head', undefined, [control.label, control.output, ...(extra ? [extra] : []), recenter]),
     control.input,
     h('div', 'dock-ends', { 'aria-hidden': 'true' }, [
-      h('span', 'end-kata', undefined, ['kata −W']),
+      low,
       h('span', 'end-mid', undefined, ['0']),
-      h('span', 'end-ana', undefined, ['+W ana']),
+      high,
     ]),
     message,
   );
@@ -75,6 +80,11 @@ export function createDock(callbacks: DockCallbacks): Dock {
     setVisible(visible) {
       if (root.hidden === !visible) return;
       root.hidden = !visible;
+    },
+    setAxis(label, lowText, highText) {
+      control.label.textContent = label;
+      low.textContent = lowText;
+      high.textContent = highText;
     },
     set(value, announce) {
       control.set(value, announce);

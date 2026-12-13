@@ -20,6 +20,8 @@ import {
 import { createScene } from './render/scene';
 import { ProjectionView } from './render/projectionView';
 import { SliceView } from './render/sliceView';
+import { createAnalogy } from './ui/analogy';
+import { h } from './ui/controls';
 import { createOverlay } from './ui/overlay';
 import { initialSpec, loadCatalog } from './ui/catalog';
 import { createPanel, type Extent } from './ui/panel';
@@ -68,7 +70,8 @@ function updateInsets(): void {
     const d = dockEl.getBoundingClientRect();
     bottom = Math.max(bottom, v.bottom - d.top + 8);
   }
-  ctx.setInsets({ left: 0, top: 0, right: Math.round(right), bottom: Math.round(bottom) });
+  // Sur mobile, les onglets occupent le haut sur toute la largeur.
+  ctx.setInsets({ left: 0, top: MOBILE.matches ? 64 : 0, right: Math.round(right), bottom: Math.round(bottom) });
 }
 const insetObserver = new ResizeObserver(updateInsets);
 insetObserver.observe(viewport);
@@ -223,6 +226,10 @@ function loadShape(spec: ShapeSpec): void {
 // ---------------------------------------------------------------------------
 
 function frame(dt: number): void {
+  if (tab === 'analogy') {
+    analogy.frame(dt);
+    return;
+  }
   const showProjection = state.view === 'projection';
   projectionView.group.visible = showProjection;
   sliceView.group.visible = !showProjection;
@@ -274,6 +281,31 @@ function frame(dt: number): void {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Onglets : le simulateur (Explorer) et l'analogie 3D → 2D. L'onglet est gardé dans l'adresse.
+// ---------------------------------------------------------------------------
+
+type Tab = 'explore' | 'analogy';
+let tab: Tab = 'explore';
+const analogy = createAnalogy(app, ctx);
+const tabs: { id: Tab; link: HTMLAnchorElement }[] = [
+  { id: 'explore', link: h('a', 'tab', { href: '#explorer' }, ['Explorer']) },
+  { id: 'analogy', link: h('a', 'tab', { href: '#analogie' }, ['Analogie 3D → 2D']) },
+];
+app.append(h('nav', 'tabs', { 'aria-label': 'Onglets' }, tabs.map((t) => t.link)));
+
+function openTab(): void {
+  tab = location.hash === '#analogie' ? 'analogy' : 'explore';
+  for (const t of tabs) {
+    if (t.id === tab) t.link.setAttribute('aria-current', 'page');
+    else t.link.removeAttribute('aria-current');
+  }
+  root.classList.toggle('in-analogy', tab === 'analogy');
+  analogy.setActive(tab === 'analogy');
+}
+window.addEventListener('hashchange', openTab);
+openTab();
 
 // Catalogue (repli : tesseract seul si shapeCatalog() lève).
 const { catalog, error: catalogError } = loadCatalog();

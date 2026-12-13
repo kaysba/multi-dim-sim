@@ -9,6 +9,7 @@
 import type { PolytopeShape } from '../types';
 
 export function hypercubeName(n: number): string {
+  if (n === 3) return 'Cube';
   return n === 4 ? 'Tesseract' : `Hypercube ${n}D`;
 }
 

@@ -27,6 +27,32 @@ const LATITUDES_DEG = [-60, -30, 0, 30, 60];
 const MERIDIANS = 6;
 const CIRCLE_SEGMENTS = 64;
 
+/** Le disque (coupe d'une sphère 3D) est dessiné comme un polygone à grand nombre de côtés. */
+const DISC_SIDES = 128;
+
+export interface SliceViewOptions {
+  /** Cube repère [−1, 1]³. */
+  ghost?: boolean;
+  /** Arêtes, sommets et cercles repères. */
+  lines?: boolean;
+  /** Film coloré selon la hauteur z locale (solide 3D entier). */
+  byHeight?: boolean;
+  filmIntensity?: number;
+  filmBody?: number;
+}
+
+function discPolygon(cx: number, cy: number, r: number): Extract<Slice3D, { kind: 'polytope' }> {
+  const vertices = new Float64Array(DISC_SIDES * 3);
+  const edges = new Uint32Array(DISC_SIDES * 2);
+  for (let i = 0; i < DISC_SIDES; i++) {
+    const t = (2 * Math.PI * i) / DISC_SIDES;
+    vertices.set([cx + r * Math.cos(t), cy + r * Math.sin(t), 0], 3 * i);
+    edges.set([i, (i + 1) % DISC_SIDES], 2 * i);
+  }
+  const faces = [Array.from({ length: DISC_SIDES }, (_, i) => i)];
+  return { kind: 'polytope', vertexCount: DISC_SIDES, vertices, faces, edgeCount: DISC_SIDES, edges };
+}
+
 /** Remplit un EdgeTubes avec les cercles de latitude et méridiens de la sphère unité. */
 function fillSphereGuides(tubes: EdgeTubes): void {
   const segments: number[] = [];
@@ -71,10 +97,10 @@ function fillSphereGuides(tubes: EdgeTubes): void {
 export class SliceView {
   readonly group = new THREE.Group();
 
-  private readonly facetMaterial = createFilmMaterial({ smooth: false });
-  private readonly sphereMaterial = createFilmMaterial({ smooth: true, intensity: 0.68 });
+  private readonly facetMaterial: THREE.ShaderMaterial;
+  private readonly sphereMaterial: THREE.ShaderMaterial;
   private readonly sphereGeometry = new THREE.SphereGeometry(1, 64, 48);
-  private readonly sphere = new THREE.Mesh(this.sphereGeometry, this.sphereMaterial);
+  private readonly sphere: THREE.Mesh;
   /** Repères de la sphère : cercles fins, suivent sa translation et son échelle. */
   private readonly guides = new EdgeTubes({ radius: 0.004, minPx: 1, intensity: 0.4 });
   /** Perle unique pour une sphère de coupe de rayon (quasi) nul. */
@@ -102,7 +128,14 @@ export class SliceView {
 
   private w = 0;
 
-  constructor() {
+  private readonly lines: boolean;
+
+  constructor(options: SliceViewOptions = {}) {
+    const { ghost: showGhost = true, lines = true, byHeight = false, filmIntensity = 0.68, filmBody } = options;
+    this.lines = lines;
+    this.facetMaterial = createFilmMaterial({ smooth: false, intensity: filmIntensity, body: filmBody, byHeight });
+    this.sphereMaterial = createFilmMaterial({ smooth: true, intensity: filmIntensity, body: filmBody, byHeight });
+    this.sphere = new THREE.Mesh(this.sphereGeometry, this.sphereMaterial);
     this.group.name = 'slice';
 
     const box = new THREE.BoxGeometry(2, 2, 2);
@@ -110,6 +143,7 @@ export class SliceView {
     box.dispose();
     const ghost = new THREE.LineSegments(this.ghostGeometry, this.ghostMaterial);
     ghost.renderOrder = -5;
+    ghost.visible = showGhost;
 
     this.allocate(INITIAL_VERTICES, INITIAL_TRI_INDICES);
     this.mesh = new THREE.Mesh(this.meshGeometry, this.facetMaterial);
@@ -121,6 +155,7 @@ export class SliceView {
     this.sphere.renderOrder = 1;
     fillSphereGuides(this.guides);
     this.guides.mesh.renderOrder = 2;
+    this.guides.mesh.visible = lines;
     this.sphere.add(this.guides.mesh); // suit la translation et l'échelle de la sphère
 
     this.tubes.mesh.renderOrder = 2;
@@ -165,6 +200,16 @@ export class SliceView {
         this.sphereDot.positions.set([cx, cy, cz]);
         this.sphereDot.commit();
         this.sphereDot.points.visible = r < SPHERE_POINT_RADIUS;
+        break;
+      }
+      case 'disc': {
+        this.sphere.visible = false;
+        const [cx, cy] = slice.center;
+        this.showPolytope(discPolygon(cx, cy, slice.radius));
+        this.beads.points.visible = false;
+        this.sphereDot.positions.set([cx, cy, 0]);
+        this.sphereDot.commit();
+        this.sphereDot.points.visible = slice.radius < SPHERE_POINT_RADIUS;
         break;
       }
       case 'polytope':
@@ -217,6 +262,8 @@ export class SliceView {
     this.triIndexAttr.needsUpdate = true;
     this.meshGeometry.setDrawRange(0, triIndexCount);
     this.mesh.visible = triIndexCount > 0;
+
+    if (!this.lines) return;
 
     // Arêtes en tubes : épaisseur selon le nombre d'arêtes.
     this.tubes.setStyle(

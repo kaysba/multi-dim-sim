@@ -39,6 +39,15 @@ Puis ouvrir http://localhost:5173/. Pour tester sur un téléphone du même rés
 - **Couleur** : elle indique la position en W. Cuivre = kata, ivoire = W proche de 0, bleu = ana.
 - **Caméra** : glisser pour tourner, molette ou pincement pour zoomer.
 
+### Onglet « Analogie 3D → 2D »
+
+Les mêmes mécaniques une dimension plus bas : un solide 3D est coupé par un plan, ou projeté dessus.
+
+- **Analogie seule** : à gauche ce qui existe dans le plan, à droite le plan vu de l'extérieur.
+- **Parallèle** : le solide et sa forme 4D côte à côte, avec un seul slider (Z et W) et des
+  rotations liées (XZ avec XW, YZ avec YW).
+- **Paires** : cube et tesseract, sphère et hypersphère, tétraèdre et 5-cell, octaèdre et 16-cell.
+
 Si l'affichage rame, désactiver « Effets lumineux ».
 
 ## Organisation du code

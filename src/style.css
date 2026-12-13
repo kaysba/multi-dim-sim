@@ -854,6 +854,238 @@ details[open] > .group-summary::before {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Onglets                                                              */
+/* ------------------------------------------------------------------ */
+
+.tabs {
+  position: absolute;
+  top: calc(var(--margin) + env(safe-area-inset-top));
+  left: var(--margin);
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--glass);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-current] {
+  background: var(--ivory);
+  color: var(--deep);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ana);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Analogie 3D → 2D : deux vues, une phrase sous chacune, curseur Z     */
+/* ------------------------------------------------------------------ */
+
+.in-analogy > :is(.panel, .dock) {
+  display: none;
+}
+
+.ana {
+  --tabs-h: 62px;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: calc(var(--margin) + var(--tabs-h)) calc(var(--panel-w) + 2 * var(--margin)) var(--margin) var(--margin);
+}
+
+.ana[hidden],
+.ana-pane[hidden] {
+  display: none;
+}
+
+.ana-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.ana-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.ana-view {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.ana-hit {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.can-orbit .ana-hit {
+  cursor: grab;
+}
+
+.can-orbit .ana-hit:active {
+  cursor: grabbing;
+}
+
+.ana-title {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ivory);
+  pointer-events: none;
+}
+
+/* Trois lignes réservées : la vue ne change pas de taille quand la phrase change. */
+.ana-caption {
+  flex: 0 0 auto;
+  min-height: 4.9em;
+  max-width: 62ch;
+  padding: 10px 4px 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.ana-left-switch {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--glass);
+}
+
+.ana-left-switch .seg-btn {
+  padding: 0 12px;
+  min-height: 32px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.ana .dock {
+  position: static;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+}
+
+.ana-sweep {
+  color: var(--ivory);
+}
+
+.ana-shapes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.ana-planes-head {
+  margin-top: 12px;
+}
+
+.parallel :is(.plane, .planes-head) {
+  grid-template-columns: 4.6em minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 767.98px) {
+  .tabs {
+    top: calc(8px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+  }
+
+  .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: var(--tap);
+  }
+
+  .ana {
+    --tabs-h: 70px;
+    gap: 8px;
+    padding: calc(var(--tabs-h) + env(safe-area-inset-top)) 10px calc(var(--tap) + 8px + env(safe-area-inset-bottom));
+  }
+
+  .ana-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ana-caption {
+    min-height: 4.7em;
+    padding-top: 6px;
+    font-size: 0.88rem;
+  }
+
+  .ana-title {
+    top: 10px;
+    left: 12px;
+    font-size: 0.92rem;
+  }
+
+  /* En colonne : la vue est large et basse, la forme reste dégagée. */
+  .ana-left-switch {
+    flex-direction: column;
+  }
+
+  .ana-left-switch .seg-btn {
+    min-height: var(--tap);
+  }
+
+  .ana .dock .field-label {
+    white-space: nowrap;
+  }
+
+  /* « Recentrer » se réduit à son icône (nom conservé pour les lecteurs d'écran). */
+  .ana .dock .btn[aria-label='Recentrer la coupe'] {
+    min-width: var(--tap);
+    padding: 0;
+  }
+
+  .ana .dock .btn[aria-label='Recentrer la coupe'] span {
+    display: none;
+  }
+
+  .ana-panel {
+    z-index: 2;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rot-summary::before,
   .group-summary::before,
