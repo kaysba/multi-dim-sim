@@ -19,9 +19,9 @@ interface Density {
 /** Épaisseur et luminosité des arêtes selon leur nombre (plus fin quand il y en a beaucoup). */
 function densityFor(edgeCount: number, vertexCount: number): Density {
   const bead = vertexCount > 120 ? 0.017 : vertexCount > 40 ? 0.02 : 0.026;
-  if (edgeCount > 2000) return { radius: 0.0035, intensity: 0.55, bead };
-  if (edgeCount > 700) return { radius: 0.0055, intensity: 0.5, bead };
-  if (edgeCount > 200) return { radius: 0.007, intensity: 0.7, bead };
+  if (edgeCount > 2000) return { radius: 0.0035, intensity: 0.8, bead };
+  if (edgeCount > 700) return { radius: 0.0055, intensity: 0.8, bead };
+  if (edgeCount > 200) return { radius: 0.007, intensity: 0.85, bead };
   return { radius: 0.0125, intensity: 0.9, bead };
 }
 

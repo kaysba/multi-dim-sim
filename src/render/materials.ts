@@ -71,20 +71,19 @@ float depthCue(float viewZ) {
 `;
 
 /**
- * Mélange « écran » (src + dst·(1 − src), couleur prémultipliée par l'alpha) : les arêtes qui se
- * superposent s'éclaircissent sans brûler en blanc. La couleur sortie doit rester < 1.
+ * Mélange « maximum » : des arêtes superposées gardent leur couleur au lieu de s'additionner.
+ * En 8D, des dizaines d'arêtes se projettent exactement au même endroit ; tout autre mélange
+ * cumulatif les amène au blanc et la couleur de W disparaît. Couleur prémultipliée par l'alpha.
  */
-export function screenDefaults(): Partial<THREE.ShaderMaterialParameters> {
+export function maxDefaults(): Partial<THREE.ShaderMaterialParameters> {
   return {
     transparent: true,
     depthWrite: false,
     depthTest: false,
     blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
+    blendEquation: THREE.MaxEquation,
     blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcColorFactor,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    blendDst: THREE.OneFactor,
   };
 }
 

@@ -7,7 +7,7 @@
  * interpolée selon W le long de l'arête. Une arête de longueur nulle devient un disque.
  */
 import * as THREE from 'three';
-import { GLSL_DEPTH_CUE, GLSL_W_RAMP, screenDefaults, sharedUniforms } from './materials';
+import { GLSL_DEPTH_CUE, GLSL_W_RAMP, maxDefaults, sharedUniforms } from './materials';
 
 export interface TubeStyle {
   /** Rayon du tube, en unités monde (circonrayon de la forme = 1). */
@@ -100,7 +100,7 @@ export class EdgeTubes {
 
   constructor(style: TubeStyle) {
     this.material = new THREE.ShaderMaterial({
-      ...screenDefaults(),
+      ...maxDefaults(),
       side: THREE.DoubleSide,
       uniforms: {
         uPxPerUnit: sharedUniforms.uPxPerUnit,

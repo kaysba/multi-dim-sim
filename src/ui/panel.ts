@@ -404,6 +404,8 @@ export function createPanel(host: HTMLElement, state: AppState, callbacks: Panel
     const n = shape.dim;
     shapeName.textContent = shape.name;
     dimBadge.textContent = `${n}D`;
+    // « Hypersphère 4D » : le nom porte déjà la dimension, inutile de la répéter.
+    dimBadge.hidden = shape.name.includes(`${n}D`);
     dimBadge.setAttribute('aria-label', `dimension ${n}`);
     setSelection(shape.spec);
 

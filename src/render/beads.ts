@@ -3,7 +3,7 @@
  * éclairée (imposteur), colorée selon W.
  */
 import * as THREE from 'three';
-import { GLSL_DEPTH_CUE, GLSL_W_RAMP, screenDefaults, sharedUniforms } from './materials';
+import { GLSL_DEPTH_CUE, GLSL_W_RAMP, maxDefaults, sharedUniforms } from './materials';
 
 const VERTEX = /* glsl */ `
 uniform float uRadius;
@@ -58,7 +58,7 @@ export class Beads {
 
   constructor(radius: number, intensity = 1, minPx = 3) {
     this.material = new THREE.ShaderMaterial({
-      ...screenDefaults(),
+      ...maxDefaults(),
       uniforms: {
         uPxPerUnit: sharedUniforms.uPxPerUnit,
         uFocus: sharedUniforms.uFocus,
