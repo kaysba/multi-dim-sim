@@ -2,7 +2,7 @@
 name: verificateur
 description: Vérificateur indépendant du simulateur 4D. Lance les tests et le build, contrôle des résultats mathématiques connus (tesseract à 16 sommets et 32 arêtes, coupe d'hypersphère de rayon √(R² − w²), etc.) et le respect de la séparation maths/rendu. Signale les bugs sans jamais les corriger.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash, PowerShell
 ---
 

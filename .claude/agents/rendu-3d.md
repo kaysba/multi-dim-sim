@@ -1,7 +1,7 @@
 ---
 name: rendu-3d
 description: Spécialiste du rendu Three.js et de l'interface du simulateur 4D. Construit la scène, les vues projection et coupe, les sliders (rotations par plan, ana/kata, axes supplémentaires) et une interface responsive mobile et desktop. À utiliser pour tout travail dans src/render/, src/ui/, src/main.ts, index.html et les styles. Consomme l'API de src/math/ sans jamais la réécrire.
-model: opus
+model: sonnet
 effort: high
 ---
 
