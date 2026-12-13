@@ -117,56 +117,105 @@ describe('hypercube', () => {
   });
 });
 
+const ALL_KINDS: ShapeKind[] = ['hypercube', 'simplex', 'hypersphere', 'cell16', 'cell24'];
+
 describe('catalogue', () => {
-  it('ne contient pour l’instant que l’hypercube, dimensions 4 à 8', () => {
-    expect(shapeCatalog()).toEqual([{ kind: 'hypercube', label: 'Hypercube', dims: [4, 5, 6, 7, 8] }]);
+  it('liste les cinq formes dans l’ordre du sélecteur, libellés français et dimensions', () => {
+    expect(shapeCatalog()).toEqual([
+      { kind: 'hypercube', label: 'Hypercube', dims: [4, 5, 6, 7, 8] },
+      { kind: 'simplex', label: 'Simplexe', dims: [4, 5, 6, 7, 8] },
+      { kind: 'hypersphere', label: 'Hypersphère', dims: [4, 5, 6, 7, 8] },
+      { kind: 'cell16', label: '16-cell', dims: [4] },
+      { kind: 'cell24', label: '24-cell', dims: [4] },
+    ]);
   });
 
-  it('a des dimensions croissantes dans [MIN_DIM, MAX_DIM], toutes constructibles', () => {
+  it('a des dimensions croissantes dans [MIN_DIM, MAX_DIM], toutes constructibles et cohérentes', () => {
     for (const info of shapeCatalog()) {
       expect([...info.dims].sort((a, b) => a - b)).toEqual(info.dims);
       for (const d of info.dims) {
         expect(d).toBeGreaterThanOrEqual(MIN_DIM);
         expect(d).toBeLessThanOrEqual(MAX_DIM);
         expect(supportsDim(info.kind, d)).toBe(true);
-        expect(createShape({ kind: info.kind, dim: d }).dim).toBe(d);
+        const shape = createShape({ kind: info.kind, dim: d });
+        expect(shape.dim).toBe(d);
+        expect(shape.spec).toEqual({ kind: info.kind, dim: d });
+        expect(shape.wireframe.dim).toBe(d);
+        expect(shape.kind).toBe(info.kind === 'hypersphere' ? 'sphere' : 'polytope');
+        if (shape.kind === 'polytope') expect(shape.halfSpaces.dim).toBe(d);
       }
     }
+  });
+
+  it('donne les noms affichables attendus', () => {
+    const name = (kind: ShapeKind, dim: number) => createShape({ kind, dim }).name;
+    expect(name('hypercube', 4)).toBe('Tesseract');
+    expect(name('simplex', 4)).toBe('5-cell');
+    for (const n of [5, 6, 7, 8]) expect(name('simplex', n)).toBe(`Simplexe ${n}D`);
+    for (const n of DIMS) expect(name('hypersphere', n)).toBe(`Hypersphère ${n}D`);
+    expect(name('cell16', 4)).toBe('16-cell');
+    expect(name('cell24', 4)).toBe('24-cell');
   });
 
   it('renvoie une copie neuve à chaque appel', () => {
     const a = shapeCatalog();
     (a[0].dims as number[]).push(99);
+    (a[3].dims as number[]).push(5);
     expect(shapeCatalog()[0].dims).toEqual([4, 5, 6, 7, 8]);
+    expect(shapeCatalog()[3].dims).toEqual([4]);
+  });
+
+  it.each(ALL_KINDS)('createShape(« %s ») renvoie des objets neufs à chaque appel', (kind) => {
+    const a = createShape({ kind, dim: 4 });
+    const b = createShape({ kind, dim: 4 });
+    expect(a).not.toBe(b);
+    expect(a.wireframe.vertices).not.toBe(b.wireframe.vertices);
+    expect(a.wireframe.edges).not.toBe(b.wireframe.edges);
+    expect(Array.from(a.wireframe.vertices)).toEqual(Array.from(b.wireframe.vertices));
   });
 });
 
 describe('supportsDim', () => {
   it('est cohérent avec le catalogue', () => {
-    const kinds: ShapeKind[] = ['hypercube', 'simplex', 'hypersphere', 'cell16', 'cell24'];
     const catalog = shapeCatalog();
-    for (const kind of kinds) {
+    for (const kind of ALL_KINDS) {
       for (let dim = 0; dim <= 10; dim++) {
         const info = catalog.find((i) => i.kind === kind);
         expect(supportsDim(kind, dim)).toBe(info !== undefined && info.dims.includes(dim));
       }
     }
     expect(supportsDim('hypercube', 4.5)).toBe(false);
+    expect(supportsDim('cell16', 5)).toBe(false);
+    expect(supportsDim('cell24', 8)).toBe(false);
+    expect(supportsDim('dodecaplex' as ShapeKind, 4)).toBe(false);
   });
 });
 
 describe('createShape (erreurs)', () => {
-  it('refuse une dimension non supportée', () => {
+  it('refuse une dimension non supportée (RangeError, message clair)', () => {
     expect(() => createShape({ kind: 'hypercube', dim: 3 })).toThrow(RangeError);
     expect(() => createShape({ kind: 'hypercube', dim: 9 })).toThrow(/dimension 9 non supportée/);
     expect(() => createShape({ kind: 'hypercube', dim: 4.5 })).toThrow(RangeError);
+    expect(() => createShape({ kind: 'simplex', dim: 3 })).toThrow(/dimension 3 non supportée pour « Simplexe »/);
+    expect(() => createShape({ kind: 'hypersphere', dim: 9 })).toThrow(RangeError);
   });
 
-  it.each(['simplex', 'hypersphere', 'cell16', 'cell24'] as const)('signale que « %s » n’est pas encore disponible', (kind) => {
-    expect(() => createShape({ kind, dim: 4 })).toThrow(/pas encore disponible/);
+  it.each(['cell16', 'cell24'] as const)('« %s » n’existe qu’en 4D', (kind) => {
+    for (const dim of [3, 5, 6, 7, 8]) {
+      expect(() => createShape({ kind, dim })).toThrow(RangeError);
+    }
+    expect(() => createShape({ kind, dim: 5 })).toThrow(/dimension 5 non supportée .*dimensions possibles : 4\)/);
   });
 
   it('signale un type inconnu', () => {
     expect(() => createShape({ kind: 'dodecaplex' as ShapeKind, dim: 4 })).toThrow(/inconnu/);
+    let err: unknown = null;
+    try {
+      createShape({ kind: 'dodecaplex' as ShapeKind, dim: 4 });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(RangeError);
   });
 });

@@ -26,6 +26,11 @@
  *   projectShape(shape, rotation, options): Projected
  *   sliceShape(shape, params): Slice3D
  *
+ * Aides pour l'interface (view.ts)
+ *   minViewDistance(n: number): number                1.5·√(n−3) : 1.5 en 4D … 3.354 en 8D
+ *   axisExtent(shape, rotation, axis): readonly [number, number]
+ *                                                     [min, max] de la forme tournée sur un axe
+ *
  * Constante : EPS (tolérance numérique de référence, voir constants.ts).
  */
 export * from './types';

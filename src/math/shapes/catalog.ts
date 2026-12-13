@@ -1,11 +1,15 @@
 /**
  * Catalogue des formes et fabrique.
  *
- * Phase 1 : seul l'hypercube (4D à 8D) est disponible. Les autres types du contrat
- * (simplexe, hypersphère, 16-cell, 24-cell) lèvent une erreur « pas encore disponible ».
+ * Ordre d'affichage : hypercube, simplexe, hypersphère (4D à 8D), puis 16-cell et 24-cell (4D seulement,
+ * ces polytopes réguliers n'ayant pas d'analogue direct dans les autres dimensions du simulateur).
  */
 import type { Shape, ShapeInfo, ShapeKind, ShapeSpec } from '../types';
+import { createCell16 } from './cell16';
+import { createCell24 } from './cell24';
 import { createHypercube } from './hypercube';
+import { createHypersphere } from './hypersphere';
+import { createSimplex } from './simplex';
 
 interface CatalogEntry {
   readonly kind: ShapeKind;
@@ -14,13 +18,16 @@ interface CatalogEntry {
   readonly build: (dim: number) => Shape;
 }
 
+const ALL_DIMS: readonly number[] = [4, 5, 6, 7, 8];
+
 /** Formes disponibles, dans l'ordre d'affichage du sélecteur. */
 const ENTRIES: readonly CatalogEntry[] = [
-  { kind: 'hypercube', label: 'Hypercube', dims: [4, 5, 6, 7, 8], build: createHypercube },
+  { kind: 'hypercube', label: 'Hypercube', dims: ALL_DIMS, build: createHypercube },
+  { kind: 'simplex', label: 'Simplexe', dims: ALL_DIMS, build: createSimplex },
+  { kind: 'hypersphere', label: 'Hypersphère', dims: ALL_DIMS, build: createHypersphere },
+  { kind: 'cell16', label: '16-cell', dims: [4], build: createCell16 },
+  { kind: 'cell24', label: '24-cell', dims: [4], build: createCell24 },
 ];
-
-/** Tous les types du contrat (pour distinguer « pas encore disponible » de « inconnu »). */
-const KNOWN_KINDS: readonly ShapeKind[] = ['hypercube', 'simplex', 'hypersphere', 'cell16', 'cell24'];
 
 function entryOf(kind: ShapeKind): CatalogEntry | undefined {
   return ENTRIES.find((e) => e.kind === kind);
@@ -37,15 +44,15 @@ export function supportsDim(kind: ShapeKind, dim: number): boolean {
   return entry !== undefined && entry.dims.includes(dim);
 }
 
-/** Construit une forme. Lève une erreur si le type n'est pas disponible ou la dimension non supportée. */
+/**
+ * Construit une forme (objet neuf, sans partage avec un appel précédent).
+ * Lève une Error si le type est inconnu, une RangeError si la dimension n'est pas supportée.
+ */
 export function createShape(spec: ShapeSpec): Shape {
   const { kind, dim } = spec;
-  if (!KNOWN_KINDS.includes(kind)) {
-    throw new Error(`createShape : type de forme inconnu « ${String(kind)} »`);
-  }
   const entry = entryOf(kind);
   if (entry === undefined) {
-    throw new Error(`createShape : la forme « ${kind} » n'est pas encore disponible`);
+    throw new Error(`createShape : type de forme inconnu « ${String(kind)} »`);
   }
   if (!entry.dims.includes(dim)) {
     throw new RangeError(

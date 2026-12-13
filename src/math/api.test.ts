@@ -29,6 +29,10 @@ describe('contrat public de src/math/index.ts', () => {
     expectTypeOf(api.supportsDim).toEqualTypeOf<(kind: ShapeKind, dim: number) => boolean>();
     expectTypeOf(api.projectShape).toEqualTypeOf<(shape: Shape, rotation: Matrix, options: ProjectionOptions) => Projected>();
     expectTypeOf(api.sliceShape).toEqualTypeOf<(shape: Shape, params: SliceParams) => Slice3D>();
+    expectTypeOf(api.minViewDistance).toEqualTypeOf<(n: number) => number>();
+    expectTypeOf(api.axisExtent).toEqualTypeOf<
+      (shape: Shape, rotation: Matrix, axis: number) => readonly [number, number]
+    >();
     expectTypeOf(api.EPS).toEqualTypeOf<number>();
   });
 
@@ -38,9 +42,11 @@ describe('contrat public de src/math/index.ts', () => {
         'EPS',
         'MAX_DIM',
         'MIN_DIM',
+        'axisExtent',
         'axisLabel',
         'createShape',
         'identity',
+        'minViewDistance',
         'multiply',
         'planeLabel',
         'planeRotation',
@@ -70,7 +76,18 @@ describe('séparation des couches', () => {
   });
 
   it('trouve les modules de src/math', () => {
-    expect(Object.keys(sources)).toEqual(expect.arrayContaining(['./index.ts', './types.ts', './slice.ts']));
+    expect(Object.keys(sources)).toEqual(
+      expect.arrayContaining([
+        './index.ts',
+        './types.ts',
+        './slice.ts',
+        './view.ts',
+        './shapes/simplex.ts',
+        './shapes/hypersphere.ts',
+        './shapes/cell16.ts',
+        './shapes/cell24.ts',
+      ]),
+    );
   });
 
   it('src/math n’importe que des modules relatifs de src/math (ni three, ni rendu)', () => {

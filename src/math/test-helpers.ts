@@ -1,7 +1,7 @@
 /**
  * Utilitaires partagés par les tests de src/math (ne fait pas partie de l'API publique).
  */
-import type { Matrix, Slice3D } from './types';
+import type { HalfSpaces, Matrix, Slice3D } from './types';
 
 export type PolytopeSlice = Extract<Slice3D, { kind: 'polytope' }>;
 
@@ -263,12 +263,154 @@ function solve(M: number[][], b: number[]): number[] | null {
 
 /** Vrai si les deux ensembles de points coïncident (bijection à tol près). */
 export function samePointSet(a: Vec3[], b: Vec3[], tol: number): boolean {
+  return sameNdPointSet(a, b, tol);
+}
+
+/** Comme samePointSet, en dimension quelconque (distance euclidienne). */
+export function sameNdPointSet(a: readonly ArrayLike<number>[], b: readonly ArrayLike<number>[], tol: number): boolean {
   if (a.length !== b.length) return false;
+  const dist = (p: ArrayLike<number>, q: ArrayLike<number>): number => {
+    let s = 0;
+    for (let k = 0; k < p.length; k++) s += (p[k] - q[k]) ** 2;
+    return Math.sqrt(s);
+  };
   const usedB = new Array<boolean>(b.length).fill(false);
   for (const p of a) {
-    const k = b.findIndex((q, idx) => !usedB[idx] && norm(sub(p, q)) <= tol);
+    const k = b.findIndex((q, idx) => !usedB[idx] && q.length === p.length && dist(p, q) <= tol);
     if (k < 0) return false;
     usedB[k] = true;
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Oracles pour les polytopes (calculs indépendants de slice.ts)
+// ---------------------------------------------------------------------------
+
+/** Points ND d'un tableau à plat. */
+export function pointsOf(flat: ArrayLike<number>, dim: number): number[][] {
+  const out: number[][] = [];
+  for (let k = 0; k + dim <= flat.length; k += dim) out.push(Array.from({ length: dim }, (_, i) => flat[k + i]));
+  return out;
+}
+
+/** Toutes les parties à `size` éléments de {0, …, count − 1}, ordre lexicographique. */
+export function combinations(count: number, size: number): number[][] {
+  const out: number[][] = [];
+  const cur: number[] = [];
+  const rec = (start: number): void => {
+    if (cur.length === size) {
+      out.push(cur.slice());
+      return;
+    }
+    for (let i = start; i <= count - (size - cur.length); i++) {
+      cur.push(i);
+      rec(i + 1);
+      cur.pop();
+    }
+  };
+  rec(0);
+  return out;
+}
+
+/** Rang d'une famille de vecteurs (élimination de Gauss, pivots < tol considérés nuls). */
+export function rank(rows: readonly ArrayLike<number>[], tol = 1e-9): number {
+  if (rows.length === 0) return 0;
+  const A = rows.map((r) => Array.from(r));
+  const cols = A[0].length;
+  let r = 0;
+  for (let c = 0; c < cols && r < A.length; c++) {
+    let piv = r;
+    for (let i = r + 1; i < A.length; i++) if (Math.abs(A[i][c]) > Math.abs(A[piv][c])) piv = i;
+    if (Math.abs(A[piv][c]) < tol) continue;
+    [A[r], A[piv]] = [A[piv], A[r]];
+    for (let i = 0; i < A.length; i++) {
+      if (i === r) continue;
+      const f = A[i][c] / A[r][c];
+      for (let k = c; k < cols; k++) A[i][k] -= f * A[r][k];
+    }
+    r++;
+  }
+  return r;
+}
+
+/**
+ * Sommets du polytope { x : N x ≤ b } (représentation par demi-espaces), par force brute :
+ * solutions des systèmes formés de n contraintes indépendantes, réalisables à tol près, dédupliquées.
+ */
+export function halfSpaceVertices(hs: HalfSpaces, tol = 1e-9): number[][] {
+  const n = hs.dim;
+  const out: number[][] = [];
+  for (const subset of combinations(hs.count, n)) {
+    const M = subset.map((h) => Array.from(hs.normals.subarray(h * n, h * n + n)));
+    const x = solve(M, subset.map((h) => hs.offsets[h]));
+    if (x === null) continue;
+    let feasible = true;
+    for (let h = 0; h < hs.count && feasible; h++) {
+      let dot = 0;
+      for (let k = 0; k < n; k++) dot += hs.normals[h * n + k] * x[k];
+      feasible = dot <= hs.offsets[h] + tol;
+    }
+    if (!feasible) continue;
+    if (out.some((p) => Math.hypot(...p.map((pk, k) => pk - x[k])) <= tol)) continue;
+    out.push(x);
+  }
+  return out;
+}
+
+/** Point de vue (R · p) d'un point objet p. */
+function toView(R: Matrix, p: ArrayLike<number>): number[] {
+  const n = R.n;
+  return Array.from({ length: n }, (_, i) => {
+    let s = 0;
+    for (let j = 0; j < n; j++) s += R.data[i * n + j] * p[j];
+    return s;
+  });
+}
+
+/**
+ * Oracle 4D : en position générique (aucun sommet sur l'hyperplan W = w), les sommets de la coupe
+ * d'un polytope 4D sont les points où ses arêtes traversent l'hyperplan W = w du repère vue.
+ */
+export function edgeCrossings4D(vertices: Float64Array, edges: Uint32Array, R: Matrix, w: number): Vec3[] {
+  const pts = pointsOf(vertices, 4).map((p) => toView(R, p));
+  const out: Vec3[] = [];
+  for (let e = 0; e < edges.length; e += 2) {
+    const p = pts[edges[e]];
+    const q = pts[edges[e + 1]];
+    if ((p[3] - w) * (q[3] - w) >= 0) continue;
+    const t = (w - p[3]) / (q[3] - p[3]);
+    out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2])]);
+  }
+  return out;
+}
+
+/**
+ * Oracle simplexe ND : en position générique, les sommets de la coupe sont les intersections de
+ * l'espace { x_3 = w_0, … } avec les (n−3)-faces (enveloppes de n − 2 sommets) : on résout en
+ * coordonnées barycentriques et on garde les solutions positives.
+ */
+export function simplexSliceVerticesDual(vertices: Float64Array, R: Matrix, w: ArrayLike<number>): Vec3[] {
+  const n = R.n;
+  const pts = pointsOf(vertices, n).map((p) => toView(R, p));
+  const out: Vec3[] = [];
+  for (const face of combinations(pts.length, n - 2)) {
+    // Inconnues λ (n − 2) : Σ λ_i p_i[r] = w_{r−3} (r = 3 … n−1) et Σ λ_i = 1.
+    const M: number[][] = [];
+    const rhs: number[] = [];
+    for (let r = 3; r < n; r++) {
+      M.push(face.map((i) => pts[i][r]));
+      rhs.push(w[r - 3]);
+    }
+    M.push(face.map(() => 1));
+    rhs.push(1);
+    const lambda = solve(M, rhs);
+    if (lambda === null || lambda.some((l) => l < -1e-12)) continue;
+    const y: Vec3 = [0, 0, 0];
+    face.forEach((i, b) => {
+      for (let c = 0; c < 3; c++) y[c] += lambda[b] * pts[i][c];
+    });
+    out.push(y);
+  }
+  return out;
 }
