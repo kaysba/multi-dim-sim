@@ -2,6 +2,7 @@
  * Assemblage : scène, vues projection et coupe, panneau, boucle.
  * Toute la géométrie ND vient de src/math (index.ts).
  */
+import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './style.css';
 import {
   axisExtent,
@@ -10,6 +11,7 @@ import {
   projectShape,
   rotationFromAngles,
   rotationPlanes,
+  axisLabel,
   sliceShape,
   type Matrix,
   type Shape,
@@ -26,6 +28,7 @@ import { advance, configureState, createState, invalidateAll, setViewDistanceMin
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('#app introuvable');
 app.classList.add('app');
+const root: HTMLElement = app;
 
 const viewport = document.createElement('div');
 viewport.className = 'viewport';
@@ -38,7 +41,41 @@ ctx.scene.add(projectionView.group, sliceView.group);
 
 const overlay = createOverlay(viewport);
 const state = createState();
-const panel = createPanel(app, state, { onSelectShape: (spec) => loadShape(spec) });
+const panel = createPanel(app, state, {
+  onSelectShape: (spec) => loadShape(spec),
+  onBloomChange: (on) => ctx.bloom.setEnabled(on),
+});
+ctx.bloom.onChange((enabled, auto) => panel.setBloom(enabled, auto));
+
+// ---------------------------------------------------------------------------
+// Zone libre : la forme reste centrée hors du panneau, de la feuille et du curseur W.
+// ---------------------------------------------------------------------------
+
+const MOBILE = window.matchMedia('(max-width: 767.98px)');
+
+function updateInsets(): void {
+  const v = viewport.getBoundingClientRect();
+  const p = panel.element.getBoundingClientRect();
+  let right = 0;
+  let sheet = 0;
+  if (MOBILE.matches) sheet = Math.max(0, v.bottom - p.top);
+  else right = Math.max(0, v.right - p.left);
+  // La variable CSS décale le dock au-dessus de la feuille : à fixer avant de mesurer le dock.
+  root.style.setProperty('--sheet-h', `${Math.round(sheet)}px`);
+  let bottom = sheet;
+  const dockEl = panel.dockElement;
+  if (!dockEl.hidden) {
+    const d = dockEl.getBoundingClientRect();
+    bottom = Math.max(bottom, v.bottom - d.top + 8);
+  }
+  ctx.setInsets({ left: 0, top: 0, right: Math.round(right), bottom: Math.round(bottom) });
+}
+const insetObserver = new ResizeObserver(updateInsets);
+insetObserver.observe(viewport);
+insetObserver.observe(panel.element);
+insetObserver.observe(panel.dockElement);
+MOBILE.addEventListener('change', updateInsets);
+updateInsets();
 
 // ---------------------------------------------------------------------------
 // Erreurs de l'API maths : affichées discrètement, jamais fatales pour la boucle.
@@ -95,6 +132,7 @@ function safeMinViewDistance(n: number): number {
 let shape: Shape | null = null;
 let rotation: Matrix | null = null;
 let sliceEmpty = false;
+let lastExtents: readonly Extent[] | null = null;
 
 /** Plages utiles des sliders de coupe : recalculées quand R change, au plus ~10 fois/s. */
 const EXTENT_INTERVAL_MS = 100;
@@ -108,11 +146,42 @@ function updateExtents(now: number): void {
   const extents: Extent[] = [];
   try {
     for (let k = 0; k < shape.dim - 3; k++) extents.push(axisExtent(shape, rotation, 3 + k));
+    lastExtents = extents;
     panel.setExtents(extents);
+    if (sliceEmpty) refreshEmptyHint();
   } catch (err) {
     warnOnce('Plage utile de la coupe', err);
+    lastExtents = null;
     panel.setExtents(null);
   }
+}
+
+/** Dit dans quelle direction ramener le curseur quand la coupe est vide. */
+function emptyHint(): string {
+  const margin = 0.005;
+  if (lastExtents) {
+    for (let k = 0; k < lastExtents.length; k++) {
+      const e = lastExtents[k];
+      const v = state.offsets[k] ?? 0;
+      if (!e) continue;
+      const axis = axisLabel(3 + k);
+      if (v > e[1] + margin) {
+        return k === 0
+          ? 'Aucune intersection : ramenez le curseur vers kata (à gauche).'
+          : `Aucune intersection : diminuez l’axe ${axis}, ou utilisez « Recentrer ».`;
+      }
+      if (v < e[0] - margin) {
+        return k === 0
+          ? 'Aucune intersection : ramenez le curseur vers ana (à droite).'
+          : `Aucune intersection : augmentez l’axe ${axis}, ou utilisez « Recentrer ».`;
+      }
+    }
+  }
+  return 'Aucune intersection ici : essayez « Recentrer ».';
+}
+
+function refreshEmptyHint(): void {
+  panel.setEmptyHint(sliceEmpty ? emptyHint() : null);
 }
 
 /** Installe une forme : état, buffers et contrôles reconstruits. */
@@ -128,6 +197,8 @@ function setShape(next: Shape): void {
   projectionView.setShape(next);
   sliceView.hideAll();
   sliceEmpty = false;
+  lastExtents = null;
+  refreshEmptyHint();
   rotation = null;
   panel.setShape(next, planes);
   shape = next;
@@ -155,7 +226,7 @@ function frame(dt: number): void {
   const showProjection = state.view === 'projection';
   projectionView.group.visible = showProjection;
   sliceView.group.visible = !showProjection;
-  overlay.setEmpty(!showProjection && sliceEmpty && shape !== null);
+  if (showProjection) panel.setEmptyHint(null);
 
   if (!shape) return;
 
@@ -197,6 +268,7 @@ function frame(dt: number): void {
       const slice = sliceShape(shape, { rotation, offsets: state.offsets });
       sliceView.setTint(state.offsets[0] ?? 0);
       sliceEmpty = sliceView.update(slice) === 'empty';
+      refreshEmptyHint();
       clearError('slice');
     } catch (err) {
       reportError('slice', 'Coupe', err);

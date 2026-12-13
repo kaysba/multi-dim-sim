@@ -8,9 +8,20 @@ export type ViewKind = 'projection' | 'slice';
 
 export const DEG = Math.PI / 180;
 
+/**
+ * Distance de vue : l'effet de perspective dépend du rapport d / minViewDistance(n). Défaut :
+ * 2 × le minimum (3 en 4D), maximum du curseur : 4 × le minimum. Au changement de dimension,
+ * ce rapport est conservé.
+ */
 export const VIEW_DISTANCE_MIN = 1.5;
-export const VIEW_DISTANCE_MAX = 6;
-export const VIEW_DISTANCE_DEFAULT = 3;
+export const VIEW_RATIO_DEFAULT = 2;
+export const VIEW_RATIO_MAX = 4;
+export const VIEW_DISTANCE_DEFAULT = VIEW_RATIO_DEFAULT * VIEW_DISTANCE_MIN;
+
+/** Vrai si l'utilisateur demande moins de mouvement : pas de lecture automatique. */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 /** Bornes des sliders, en degrés et degrés par seconde. */
 export const ANGLE_LIMIT_DEG = 180;
@@ -37,6 +48,8 @@ export interface AppState {
   viewDistance: number;
   /** Minimum sûr de la distance de vue pour la dimension courante (minViewDistance). */
   viewDistanceMin: number;
+  /** Maximum du curseur de distance de vue (4 × le minimum). */
+  viewDistanceMax: number;
   playing: boolean;
   /** Dimension de la forme courante (0 tant qu'aucune forme n'est chargée). */
   dim: number;
@@ -57,7 +70,8 @@ export function createState(): AppState {
     mode: 'perspective',
     viewDistance: VIEW_DISTANCE_DEFAULT,
     viewDistanceMin: VIEW_DISTANCE_MIN,
-    playing: true,
+    viewDistanceMax: VIEW_RATIO_MAX * VIEW_DISTANCE_MIN,
+    playing: !prefersReducedMotion(),
     dim: 0,
     planes: [],
     angles: new Float64Array(0),
@@ -94,12 +108,19 @@ export function configureState(state: AppState, dim: number, planes: readonly Pl
   invalidateAll(state);
 }
 
-/** Fixe le minimum de la distance de vue et relève la valeur courante si besoin. */
+/**
+ * Fixe le minimum de la distance de vue (le maximum vaut 4 × le minimum) en conservant le
+ * rapport d / minimum : la perspective garde le même aspect d'une dimension à l'autre.
+ */
 export function setViewDistanceMin(state: AppState, min: number): void {
   const safe = Number.isFinite(min) ? Math.max(VIEW_DISTANCE_MIN, min) : VIEW_DISTANCE_MIN;
-  state.viewDistanceMin = Math.min(safe, VIEW_DISTANCE_MAX - 0.5);
-  if (state.viewDistance < state.viewDistanceMin) {
-    state.viewDistance = state.viewDistanceMin;
+  const ratio = state.viewDistance / state.viewDistanceMin;
+  state.viewDistanceMin = safe;
+  state.viewDistanceMax = VIEW_RATIO_MAX * safe;
+  const wanted = Number.isFinite(ratio) && ratio > 0 ? ratio * safe : VIEW_RATIO_DEFAULT * safe;
+  const next = Math.min(state.viewDistanceMax, Math.max(safe, wanted));
+  if (next !== state.viewDistance) {
+    state.viewDistance = next;
     state.dirty.projection = true;
   }
 }
