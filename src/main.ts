@@ -226,7 +226,6 @@ function frame(dt: number): void {
   const showProjection = state.view === 'projection';
   projectionView.group.visible = showProjection;
   sliceView.group.visible = !showProjection;
-  if (showProjection) panel.setEmptyHint(null);
 
   if (!shape) return;
 

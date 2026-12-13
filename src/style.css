@@ -814,7 +814,8 @@ details[open] > .group-summary::before {
   .seg-btn,
   .btn,
   .select,
-  .btn-quiet {
+  .btn-quiet,
+  .dock .btn-quiet {
     min-height: var(--tap);
   }
 
